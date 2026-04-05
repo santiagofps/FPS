@@ -1,0 +1,100 @@
+/**
+ * Google Chat incoming webhook client.
+ *
+ * Each property has up to 4 threads (TC, Construction, Finance, PM),
+ * stored in `property_gchat_webhooks`. A single top-level GChat space
+ * holds all four; the `thread_name` maps to an existing thread/webhook
+ * URL that the operator configures once per property.
+ */
+
+import type { Task, Property, GChatThread } from '@/types';
+import { getServiceSupabase } from '@/lib/supabase/server';
+
+interface SendArgs {
+  propertyId: string;
+  thread: GChatThread;
+  text: string;
+}
+
+/**
+ * POST a plain-text message to the given property's thread webhook.
+ * Returns the webhook response JSON, or null if webhook not configured.
+ */
+export async function postToGChat(args: SendArgs): Promise<unknown | null> {
+  const supabase = getServiceSupabase();
+
+  const { data: hook, error } = await supabase
+    .from('property_gchat_webhooks')
+    .select('webhook_url')
+    .eq('property_id', args.propertyId)
+    .eq('thread_name', args.thread)
+    .maybeSingle();
+
+  if (error) {
+    console.error('[gchat] webhook lookup failed', error);
+  }
+
+  const url = hook?.webhook_url ?? process.env.GCHAT_DEFAULT_WEBHOOK;
+  if (!url) {
+    console.warn(
+      `[gchat] no webhook configured for property=${args.propertyId} thread=${args.thread}; skipping`
+    );
+    return null;
+  }
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: args.text }),
+    });
+    if (!res.ok) {
+      console.error(
+        `[gchat] POST failed ${res.status}: ${await res.text().catch(() => '')}`
+      );
+      return null;
+    }
+    return await res.json().catch(() => ({}));
+  } catch (err) {
+    console.error('[gchat] fetch threw', err);
+    return null;
+  }
+}
+
+export function formatTaskAssigned(task: Task, property: Property): string {
+  const lines = [
+    '━━━━━━━━━━━━━━━━',
+    `📋 ${task.title}`,
+    `🏠 ${property.address}`,
+    `👤 ${task.assigned_person ?? task.assigned_role}`,
+  ];
+  if (task.due_date) lines.push(`📅 Due: ${task.due_date}`);
+  lines.push('━━━━━━━━━━━━━━━━');
+  lines.push('Reply "done" to complete, or add a note.');
+  return lines.join('\n');
+}
+
+export function formatDecision(task: Task, property: Property): string {
+  return [
+    '━━━━━━━━━━━━━━━━',
+    `🔀 ${task.decision_question ?? task.title}`,
+    `🏠 ${property.address}`,
+    '━━━━━━━━━━━━━━━━',
+    'Reply "yes" or "no"',
+  ].join('\n');
+}
+
+export function formatTaskCompleted(task: Task, property: Property): string {
+  return `✅ ${task.title} — ${property.address}${task.completed_by ? ` (by ${task.completed_by})` : ''}`;
+}
+
+export function formatBudgetAlert(
+  property: Property,
+  percent: number
+): string {
+  return [
+    '⚠️ BUDGET ALERT',
+    `🏠 ${property.address}`,
+    `Spent ${percent.toFixed(0)}% of budget ($${property.budget_spent ?? 0} / $${property.budget ?? 0})`,
+  ].join('\n');
+}

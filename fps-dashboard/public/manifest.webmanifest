@@ -1,0 +1,9 @@
+{
+  "name": "FPS Dashboard",
+  "short_name": "FPS",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": []
+}

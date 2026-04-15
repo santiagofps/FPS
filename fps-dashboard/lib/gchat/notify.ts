@@ -50,11 +50,29 @@ export async function postToGChat(args: SendArgs): Promise<unknown | null> {
     return null;
   }
 
+  // Thread all messages for a property under a single Google Chat thread.
+  // This requires two pieces:
+  //   1. `messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD` on the URL
+  //      — tells Chat to post as a reply to an existing thread, or start
+  //      a new one if none exists with our key.
+  //   2. `thread.threadKey` in the body — a stable per-property key so
+  //      every subsequent message lands under the same thread.
+  const threadedUrl = appendQueryParam(
+    url,
+    'messageReplyOption',
+    'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD'
+  );
+
+  const body = {
+    text: args.text,
+    thread: { threadKey: `property-${args.propertyId}` },
+  };
+
   try {
-    const res = await fetch(url, {
+    const res = await fetch(threadedUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: args.text }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       console.error(
@@ -67,6 +85,11 @@ export async function postToGChat(args: SendArgs): Promise<unknown | null> {
     console.error('[gchat] fetch threw', err);
     return null;
   }
+}
+
+function appendQueryParam(url: string, key: string, value: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
 }
 
 export function formatTaskAssigned(task: Task, property: Property): string {

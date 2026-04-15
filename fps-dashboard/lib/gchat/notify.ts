@@ -23,21 +23,29 @@ interface SendArgs {
 export async function postToGChat(args: SendArgs): Promise<unknown | null> {
   const supabase = getServiceSupabase();
 
-  const { data: hook, error } = await supabase
+  // Look up any webhook for this property. We first try the exact thread
+  // requested; if none exists we fall back to any configured webhook for
+  // the property. This lets a property use a single space/URL for all
+  // communication without needing to fill in four identical fields.
+  const { data: hooks, error } = await supabase
     .from('property_gchat_webhooks')
-    .select('webhook_url')
-    .eq('property_id', args.propertyId)
-    .eq('thread_name', args.thread)
-    .maybeSingle();
+    .select('webhook_url, thread_name')
+    .eq('property_id', args.propertyId);
 
   if (error) {
     console.error('[gchat] webhook lookup failed', error);
   }
 
-  const url = hook?.webhook_url ?? process.env.GCHAT_DEFAULT_WEBHOOK;
+  const exact = hooks?.find((h) => h.thread_name === args.thread);
+  const fallback = hooks?.[0];
+  const url =
+    exact?.webhook_url ??
+    fallback?.webhook_url ??
+    process.env.GCHAT_DEFAULT_WEBHOOK;
+
   if (!url) {
     console.warn(
-      `[gchat] no webhook configured for property=${args.propertyId} thread=${args.thread}; skipping`
+      `[gchat] no webhook configured for property=${args.propertyId}; skipping`
     );
     return null;
   }

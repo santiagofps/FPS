@@ -5,6 +5,7 @@ import { TaskListRealtime } from '@/components/TaskListRealtime';
 import { BudgetBar } from '@/components/BudgetBar';
 import { ActivityFeed } from '@/components/ActivityFeed';
 import { ActivateButton } from '@/components/ActivateButton';
+import { WebhookSettings } from '@/components/WebhookSettings';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,13 @@ export default async function PropertyDetail({
     .order('created_at', { ascending: false })
     .limit(50);
 
+  const { data: webhookRow } = await supabase
+    .from('property_gchat_webhooks')
+    .select('webhook_url')
+    .eq('property_id', params.id)
+    .limit(1)
+    .maybeSingle();
+
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto space-y-6">
       <header>
@@ -58,6 +66,11 @@ export default async function PropertyDetail({
       {p.budget != null && (
         <BudgetBar budget={p.budget} spent={p.budget_spent ?? 0} />
       )}
+
+      <WebhookSettings
+        propertyId={p.id}
+        initialWebhookUrl={webhookRow?.webhook_url ?? null}
+      />
 
       <section>
         <h2 className="text-lg font-semibold mb-3 text-slate-900">Open tasks</h2>

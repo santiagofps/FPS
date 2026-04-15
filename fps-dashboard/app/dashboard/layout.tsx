@@ -22,6 +22,7 @@ export default function DashboardLayout({
           <NavLink href="/dashboard">My Tasks</NavLink>
           <NavLink href="/dashboard/properties">Properties</NavLink>
           <NavLink href="/dashboard/pipeline">Pipeline</NavLink>
+          <NavLink href="/dashboard/flow">Flow Map</NavLink>
         </nav>
         <div className="hidden md:block px-4 py-4 mt-auto">
           <LogoutButton />

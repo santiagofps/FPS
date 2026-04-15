@@ -72,7 +72,17 @@ export async function POST(
       );
     }
 
-    // 3. Scaffold: create just the first 03B task; subsequent tasks auto-fire on completion.
+    // 3a. Block any pending tasks left over from earlier phases (Find /
+    // Analyze). This avoids the trap where activation scaffolds a Buy
+    // task while stale Find/Analyze tasks still sit in the queue — which
+    // previously led to duplicate and phase-mismatched tasks.
+    await supabase
+      .from('tasks')
+      .update({ status: 'blocked', updated_at: new Date().toISOString() })
+      .eq('property_id', params.id)
+      .in('status', ['pending', 'in_progress']);
+
+    // 3b. Scaffold: create just the first 03B task; subsequent tasks auto-fire on completion.
     const { data: firstStep } = await supabase
       .from('flow_steps')
       .select('*')

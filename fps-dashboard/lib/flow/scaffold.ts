@@ -44,6 +44,25 @@ export async function createTaskFromFlowStep(
 ): Promise<Task | null> {
   const supabase = getServiceSupabase();
 
+  // Idempotency guard: if a pending/in-progress task for this same flow
+  // step already exists for this property, do not create a duplicate.
+  // This prevents concurrent Complete calls and retried webhooks from
+  // stacking multiple copies of "Complete underwriting sheet" etc.
+  const { data: existing } = await supabase
+    .from('tasks')
+    .select('id')
+    .eq('property_id', property.id)
+    .eq('flow_step_id', step.id)
+    .in('status', ['pending', 'in_progress'])
+    .limit(1)
+    .maybeSingle();
+  if (existing) {
+    console.log(
+      `[scaffold] skipping duplicate: property=${property.id} step=${step.id}`
+    );
+    return null;
+  }
+
   const assignedPerson = await resolveAssignedPerson(step.default_role);
 
   const dueDate =
@@ -78,8 +97,13 @@ export async function createTaskFromFlowStep(
     return null;
   }
 
-  // Update property phase/stage to match current step if needed.
-  if (property.phase !== step.phase || property.stage !== step.stage) {
+  // Update property phase/stage to match the newly created step, but
+  // never downgrade: e.g. if the property is already in Buy and we're
+  // scaffolding a leftover Analyze task, leave the property where it is.
+  const PHASE_ORDER = ['find', 'analyze', 'buy', 'fix', 'sell', 'rent'];
+  const curIdx = PHASE_ORDER.indexOf(property.phase);
+  const newIdx = PHASE_ORDER.indexOf(step.phase);
+  if (newIdx > curIdx || (newIdx === curIdx && property.stage !== step.stage)) {
     await supabase
       .from('properties')
       .update({ phase: step.phase, stage: step.stage })

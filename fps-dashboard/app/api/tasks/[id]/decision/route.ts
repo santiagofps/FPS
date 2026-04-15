@@ -45,6 +45,8 @@ export async function POST(
       );
     }
 
+    // Atomic conditional update: only flip pending/in-progress → complete.
+    // Prevents races that would otherwise branch the flow twice.
     const { data: task } = await supabase
       .from('tasks')
       .update({
@@ -55,14 +57,12 @@ export async function POST(
         updated_at: new Date().toISOString(),
       })
       .eq('id', params.id)
+      .in('status', ['pending', 'in_progress'])
       .select('*')
-      .single();
+      .maybeSingle();
 
     if (!task) {
-      return NextResponse.json(
-        { data: null, error: 'update failed' },
-        { status: 500 }
-      );
+      return NextResponse.json({ data: current, error: null });
     }
 
     await supabase.from('activity_log').insert({
